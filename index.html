@@ -183,6 +183,7 @@ body.touch #start .go{margin-top:10px;font-size:17px;padding:11px 28px}
 <div class="keys" id="startKeys"></div>
 <p class="hint">Touch: auf dem Bild wischen = umschauen, links der Joystick (ganz ausgelenkt = Sprint), rechts die Buttons. Finger auf dem Bild kurz still halten = Zielen: dann weiter wischen zum Umschauen und mit der linken Hand auf den Joystick tippen zum Schiessen. Die kleinen Sechsecke unten wechseln die Waffe. Mit Maus und Tastatur geht es auch: ins Bild klicken fängt die Maus ein, Esc gibt sie frei.</p>
 <button class="go" id="go" type="button">Weiter zum Ankleideraum</button>
+<p class="hint" style="opacity:.6">Version 3 · Zielen durch Halten</p>
 </div></div>
 <div id="dress" class="hidden">
 <div id="dressTitle"><h1>Ankleideraum</h1><p>Mit gedrückter Maus ziehen dreht die Figur, das Mausrad zoomt.</p></div>
@@ -1155,5 +1156,8 @@ function loop(now){
 requestAnimationFrame(loop);
 }
 </script>
-<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>{
+ const had=!!navigator.serviceWorker.controller;let done=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!done){done=true;location.reload()}});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})})</script>
 </body></html>
