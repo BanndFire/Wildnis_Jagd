@@ -100,6 +100,7 @@ body.dress #hud,body.dress #mapHud,body.dress #wheel,body.dress #prompt,body.dre
 /* Touch-Steuerung: Joystick links, Buttons rechts, Minikarte wandert nach oben links */
 #joy{position:fixed;left:max(28px,env(safe-area-inset-left));bottom:max(28px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff66;z-index:2;touch-action:none;display:none}
 #knob{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:50%;background:#ffffffc0;box-shadow:0 4px 12px #0005}
+#joy.fireMode{background:#ff4d6d44;border-color:#ff4d6d}#joy.fireMode #knob{background:#ff4d6dd0;transition:transform .08s}#joy.fireMode::after{content:'Feuer';position:absolute;left:0;right:0;top:50%;margin-top:-9px;text-align:center;font:700 15px 'Chakra Petch',sans-serif;color:#fff;pointer-events:none}
 .btn{position:fixed;width:82px;height:82px;border-radius:50%;border:2px solid #fffa;background:#13233f66;color:#fff;font:700 15px 'Chakra Petch',sans-serif;place-items:center;z-index:2;touch-action:none;text-align:center;display:none;-webkit-user-select:none;user-select:none}
 #fire{right:max(24px,env(safe-area-inset-right));bottom:max(28px,env(safe-area-inset-bottom));width:96px;height:96px;background:#ff4d6d99}
 #aim{right:max(36px,env(safe-area-inset-right));bottom:140px}
@@ -180,7 +181,7 @@ body.touch #start .go{margin-top:10px;font-size:17px;padding:11px 28px}
 <h1>Wildnis-Parcours</h1>
 <p class="lead">Ein verlassenes Dorf, Hügel, Seen und ein Gebirge mit alten Minenschächten. Hinter den Bergen liegt eine Ruine. Triff 10 Tiere, durchsuche die Kisten in den Häusern nach Waffen und pass auf, wie laut du bist. Die Uhr läuft: 2 Sekunden sind eine Spielminute, nachts wird es dunkel. Dann hilft die Laterne aus dem Rucksack.</p>
 <div class="keys" id="startKeys"></div>
-<p class="hint">Touch: auf dem Bild wischen = umschauen, links der Joystick (ganz ausgelenkt = Sprint), rechts die Buttons. Die kleinen Sechsecke unten wechseln die Waffe. Mit Maus und Tastatur geht es auch: ins Bild klicken fängt die Maus ein, Esc gibt sie frei.</p>
+<p class="hint">Touch: auf dem Bild wischen = umschauen, links der Joystick (ganz ausgelenkt = Sprint), rechts die Buttons. Finger auf dem Bild kurz still halten = Zielen: dann weiter wischen zum Umschauen und mit der linken Hand auf den Joystick tippen zum Schiessen. Die kleinen Sechsecke unten wechseln die Waffe. Mit Maus und Tastatur geht es auch: ins Bild klicken fängt die Maus ein, Esc gibt sie frei.</p>
 <button class="go" id="go" type="button">Weiter zum Ankleideraum</button>
 </div></div>
 <div id="dress" class="hidden">
@@ -763,23 +764,30 @@ document.addEventListener('touchstart',setTouch,{passive:true});
 try{if(matchMedia('(pointer:coarse)').matches)setTouch()}catch(_){}
 document.addEventListener('touchmove',e=>{if(!e.target.closest||!e.target.closest('.panel'))e.preventDefault()},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
-const joy=$('joy'),knob=$('knob');let joyId=null,jx=0,jy=0;
+const joy=$('joy'),knob=$('knob');let joyId=null,jx=0,jy=0,joyFire=false;
+// Langes Halten an einer Stelle auf dem Bild = Zielmodus (bleibt, bis der Finger losgelassen wird). Dann schiesst der Joystick.
+let tFire=false,tAim=false,lpAim=false,lpId=null;const LP_MS=380,LP_PX=14;
+const setLpAim=on=>{lpAim=on;aimHeld=tAim||lpAim;joy.classList.toggle('fireMode',on);if(!on&&joyFire){joyFire=false;fireHeld=tFire;knob.style.transform=''}};
 function joyMove(e){const r=joy.getBoundingClientRect(),m=r.width/2;let dx=e.clientX-(r.left+m),dy=e.clientY-(r.top+m);const l=Math.hypot(dx,dy);if(l>m){dx*=m/l;dy*=m/l}
  knob.style.transform='translate('+dx+'px,'+dy+'px)';jx=dx/m;jy=-dy/m}
-joy.addEventListener('pointerdown',e=>{e.preventDefault();setTouch();joyId=e.pointerId;try{joy.setPointerCapture(e.pointerId)}catch(_){}joyMove(e)});
-joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e)});
-const joyEnd=e=>{if(e.pointerId===joyId){joyId=null;jx=jy=0;knob.style.transform=''}};joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+joy.addEventListener('pointerdown',e=>{e.preventDefault();setTouch();joyId=e.pointerId;try{joy.setPointerCapture(e.pointerId)}catch(_){}
+ if(lpAim&&canLook()){joyFire=true;fireHeld=true;knob.style.transform='scale(.85)';return}joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId&&!joyFire)joyMove(e)});
+const joyEnd=e=>{if(e.pointerId===joyId){joyId=null;jx=jy=0;knob.style.transform='';if(joyFire){joyFire=false;fireHeld=tFire}}};joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
 const looks=new Map();
-cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;setTouch();try{cv.setPointerCapture(e.pointerId)}catch(_){}looks.set(e.pointerId,{x:e.clientX,y:e.clientY})});
+function lpArm(id,l){clearTimeout(l.t);l.ax=l.x;l.ay=l.y;if(lpId!==null)return;
+ l.t=setTimeout(()=>{if(looks.get(id)!==l||lpId!==null||!canLook())return;lpId=id;setLpAim(true);try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}},LP_MS)}
+cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;setTouch();try{cv.setPointerCapture(e.pointerId)}catch(_){}
+ const l={x:e.clientX,y:e.clientY};looks.set(e.pointerId,l);lpArm(e.pointerId,l)});
 cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')return;const l=looks.get(e.pointerId);if(!l)return;
  if(dressing)facing+=(e.clientX-l.x)*.012;
  else if(canLook()){const s=.0062*(1-aimW*.6)*sens;yaw-=(e.clientX-l.x)*s;pitch=clamp(pitch-(e.clientY-l.y)*s,-1.1,1.05)}
- l.x=e.clientX;l.y=e.clientY});
-const lookEnd=e=>looks.delete(e.pointerId);cv.addEventListener('pointerup',lookEnd);cv.addEventListener('pointercancel',lookEnd);
-let tFire=false,tAim=false;
+ l.x=e.clientX;l.y=e.clientY;if(Math.hypot(l.x-l.ax,l.y-l.ay)>LP_PX)lpArm(e.pointerId,l)});
+const lookEnd=e=>{const l=looks.get(e.pointerId);if(l)clearTimeout(l.t);looks.delete(e.pointerId);if(e.pointerId===lpId){lpId=null;setLpAim(false)}};
+cv.addEventListener('pointerup',lookEnd);cv.addEventListener('pointercancel',lookEnd);
 function hold(el,on,off){el.addEventListener('pointerdown',e=>{e.preventDefault();setTouch();try{el.setPointerCapture(e.pointerId)}catch(_){}el.classList.add('on');on()});
  const end=()=>{el.classList.remove('on');if(off)off()};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end)}
-hold($('fire'),()=>{tFire=true;fireHeld=true},()=>{tFire=false;fireHeld=false});hold($('aim'),()=>{tAim=true;aimHeld=true},()=>{tAim=false;aimHeld=false});hold($('jump'),()=>jumpBuf=.15);
+hold($('fire'),()=>{tFire=true;fireHeld=true},()=>{tFire=false;fireHeld=joyFire});hold($('aim'),()=>{tAim=true;aimHeld=true},()=>{tAim=false;aimHeld=lpAim});hold($('jump'),()=>jumpBuf=.15);
 $('sneak').addEventListener('pointerdown',e=>{e.preventDefault();setTouch();sneakToggle=!sneakToggle;$('sneak').classList.toggle('on',sneakToggle)});
 $('tLamp').addEventListener('pointerdown',e=>{e.preventDefault();setTouch();toggleLamp()});
 $('hPrev').addEventListener('pointerdown',e=>{e.preventDefault();switchW(-1)});$('hNext').addEventListener('pointerdown',e=>{e.preventDefault();switchW(1)});

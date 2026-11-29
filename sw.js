@@ -1,5 +1,5 @@
 // Offline-Cache: eigene Dateien sofort, Three.js und Schriften beim ersten Laden
-const CACHE = 'wildnis-v1';
+const CACHE = 'wildnis-v2';
 const CORE = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
